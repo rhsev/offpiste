@@ -288,7 +288,8 @@ final class Marker {
 // MARK: - App
 
 final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    /// Wide enough for every icon, so the menu bar does not shift.
+    private let item = NSStatusBar.system.statusItem(withLength: 30)
     private let menu = NSMenu()
     private let keys = KeyScroller()
     private var on = false
