@@ -4,20 +4,13 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 
-// MARK: - Settings
+// MARK: - Constants
 
-/// Points scrolled per key press or knob step.
-/// Change it with `defaults write com.rhsev.farscroll step 240`.
-var keyStep: Double {
-    let set = UserDefaults.standard.double(forKey: "step")
-    return set > 0 ? min(set, 2000) : 180
-}
-/// Points per second while a key is held.
-let holdSpeed = 2000.0
+/// While a key is held, this many steps are scrolled per second.
+let holdSteps = 11.0
 let holdDelay = 0.35
+let settings = Settings()
 
-/// Hyper + click chooses a window. All four keys have to be down.
-let hyper: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
 /// A hyper click this close to the current spot turns the redirect off.
 let sameSpot = 100.0
 /// Karabiner sends this key when the hyper key was tapped alone. It does not see
@@ -85,7 +78,7 @@ func visibleWindows() -> [Window] {
 
 /// The focused window of the frontmost app, or its first visible one.
 func frontWindow(in windows: [Window] = visibleWindows()) -> Window? {
-    guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
+    guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid() else { return nil }
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 0.5)
     if let focused = attribute(app, "AXFocusedWindow") {
@@ -128,7 +121,7 @@ final class KeyScroller {
     func press(_ dir: Double, window: Window) {
         if pending * dir < 0 { pending = 0 }
         self.window = window
-        pending += dir * keyStep
+        pending += dir * settings.step
         direction = dir
         heldSince = Date()
         guard timer == nil else { return }
@@ -143,7 +136,7 @@ final class KeyScroller {
 
     private func tick() {
         if let since = heldSince, Date().timeIntervalSince(since) > holdDelay {
-            pending += direction * holdSpeed / 120
+            pending += direction * settings.step * holdSteps / 120
         }
         // Send a fifth of the rest per frame, at least one point.
         let part = abs(pending) < 5 ? (pending > 0 ? 1 : -1) * min(abs(pending), 1) : pending / 5
@@ -217,6 +210,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var gestureTarget: Window?
     private var tap: CFMachPort?
     private let marker = Marker()
+    private let settingsWindow = SettingsWindow(settings)
+    private var hotKeys: [EventHotKeyRef] = []
     private var clickTap: CFMachPort?
     private var swallowingClick = false
     /// Enabled only for a moment after a hyper click.
@@ -229,7 +224,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.target = self
         item.button?.action = #selector(iconClicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        NSApp.mainMenu = mainMenu()
+        installHotKeyHandler()
         registerHotKeys()
+        settings.changed = { [weak self] in self?.registerHotKeys() }
         updateIcon()
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         watchClicks()
@@ -261,7 +259,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Chooses the window under the pointer without bringing it forward.
     private func hyperClick(at point: CGPoint) {
-        guard let (window, offset) = hit(point) else { return NSSound.beep() }
+        guard let (window, offset) = hit(point), window.pid != getpid() else { return NSSound.beep() }
         if on, window.id == chosen, let current = target() {
             guard let offset, hypot(offset.x - current.spot.x, offset.y - current.spot.y) > sameSpot else {
                 turn(on: false)
@@ -398,7 +396,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return false
         case .leftMouseDown:
             let point = event.location
-            swallowingClick = event.flags.isSuperset(of: hyper)
+            swallowingClick = event.flags.intersection(Shortcut.usable.eventFlags) == settings.click.eventFlags
             // The work waits until the event has passed, so clicks are never held up.
             if swallowingClick {
                 catchHyperTap()
@@ -434,7 +432,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Keys
 
-    private func registerHotKeys() {
+    private func installHotKeyHandler() {
         var specs = [
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
@@ -447,20 +445,27 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 .hotKey(id.id, pressed: GetEventKind(event) == UInt32(kEventHotKeyPressed))
             return noErr
         }, specs.count, &specs, Unmanaged.passUnretained(self).toOpaque(), nil)
-        for (id, code) in [(1, kVK_ANSI_S), (2, kVK_PageUp), (3, kVK_PageDown)] {
+    }
+
+    private func registerHotKeys() {
+        hotKeys.forEach { UnregisterEventHotKey($0) }
+        hotKeys = []
+        guard settings.recording == nil else { return }
+        for (action, shortcut) in settings.shortcuts {
             var ref: EventHotKeyRef?
-            RegisterEventHotKey(UInt32(code), UInt32(controlKey | optionKey),
-                                EventHotKeyID(signature: 0x6673_636C, id: UInt32(id)),
+            RegisterEventHotKey(shortcut.code, shortcut.carbonModifiers,
+                                EventHotKeyID(signature: 0x6673_636C, id: action.number),
                                 GetApplicationEventTarget(), 0, &ref)
+            if let ref { hotKeys.append(ref) }
         }
     }
 
     private func hotKey(_ id: UInt32, pressed: Bool) {
-        if id == 1 {
+        if id == Settings.Action.toggle.number {
             if pressed { toggle() }
             return
         }
-        let direction = id == 2 ? 1.0 : -1.0
+        let direction = id == Settings.Action.up.number ? 1.0 : -1.0
         guard pressed else { return keys.release(direction) }
         // The keys work whether or not the trackpad is redirected.
         let windows = visibleWindows()
@@ -479,11 +484,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let window = target()
         if on, window != nil {
-            add(menu, "Stop Scrolling with Trackpad", #selector(toggle), key: "s")
+            add(menu, "Stop Scrolling with Trackpad", #selector(toggle), shortcut: settings.shortcuts[.toggle])
         } else {
             let front = frontWindow()
             add(menu, "Scroll \(front?.appName ?? "Front Window") with Trackpad",
-                front == nil ? nil : #selector(toggle), key: "s")
+                front == nil ? nil : #selector(toggle), shortcut: settings.shortcuts[.toggle])
         }
         if let window {
             let name = axWindow(window).flatMap { attribute($0, "AXTitle") as? String } ?? ""
@@ -496,20 +501,42 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, chosen == nil ? "Window: none chosen" : "Window: not visible", nil)
         }
         menu.addItem(.separator())
-        add(menu, "Choose Window: ⌃⌥⇧⌘ Click", nil)
-        add(menu, "Scroll with Keys: ⌃⌥ Page Up / Page Down", nil)
+        add(menu, "Choose Window: \(settings.click.symbols) Click", nil)
+        let keys = [Settings.Action.up, .down].compactMap { settings.shortcuts[$0]?.text }
+        if !keys.isEmpty { add(menu, "Scroll with Keys: " + keys.joined(separator: ", "), nil) }
+        menu.addItem(.separator())
+        add(menu, "Settings…", #selector(openSettings))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit farscroll", action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
     }
 
     @discardableResult
-    private func add(_ menu: NSMenu, _ title: String, _ action: Selector?, key: String = "") -> NSMenuItem {
-        let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        if !key.isEmpty { entry.keyEquivalentModifierMask = [.control, .option] }
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector?, shortcut: Shortcut? = nil) -> NSMenuItem {
+        let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        if let shortcut {
+            if let character = shortcut.character, shortcut.text.hasSuffix(character.uppercased()) {
+                entry.keyEquivalent = character
+                entry.keyEquivalentModifierMask = shortcut.modifiers
+            } else {
+                entry.title += " (\(shortcut.text))"
+            }
+        }
         entry.target = self
         menu.addItem(entry)
         return entry
+    }
+
+    @objc private func openSettings() { settingsWindow.show() }
+
+    /// Never visible, but it makes ⌘W and ⌘Q work in the settings window.
+    private func mainMenu() -> NSMenu {
+        let items = NSMenu()
+        items.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        items.addItem(withTitle: "Quit farscroll", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let bar = NSMenu()
+        bar.addItem(withTitle: "farscroll", action: nil, keyEquivalent: "").submenu = items
+        return bar
     }
 
     @objc private func openAccessibilitySettings() {

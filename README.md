@@ -4,7 +4,7 @@ Scrolls one chosen window with the trackpad while the mouse works in another
 app. The pointer and the keyboard focus stay where they are. The mouse wheel
 keeps scrolling the window under the pointer.
 
-farscroll is a menu bar app for macOS 14 and later. It needs the Accessibility
+farscroll is a menu bar app for macOS 27.3 and later. It needs the Accessibility
 permission.
 
 ## Use
@@ -38,6 +38,17 @@ shows an exclamation mark.
 
 The redirect is off after every start.
 
+## Settings
+
+A right click on the menu bar icon leads to the settings. Changes take effect at
+once.
+
+- The modifiers for choosing a window with a click. At least two are needed.
+- The shortcuts for the trackpad redirect and for scrolling up and down.
+- The distance per key press or knob step, 180 points by default.
+
+The shortcuts in this text are the defaults.
+
 ## Apps
 
 Tested on macOS 27.3 with Safari, Zen, Mail, Finder, Things, WezTerm, Strongbox
@@ -45,7 +56,7 @@ and the Claude app.
 
 ## Hyper key
 
-farscroll reacts to the four modifiers, whichever program sends them. A
+farscroll reacts to the modifiers, whichever program sends them. A
 Karabiner-Elements rule can put them on Caps Lock and send F19 when Caps Lock is
 tapped alone. Karabiner does not see the clicks of a mouse it leaves alone and
 would send F19 after a quick hyper click. farscroll drops F19 for 1.2 seconds
@@ -91,15 +102,6 @@ for it in the Devices settings, or add this to the profile:
     "ignore": false
   }
 ]
-```
-
-## Speed
-
-One key press or knob step scrolls 180 points. This command changes the value,
-and it takes effect with the next step:
-
-```
-defaults write com.rhsev.farscroll step 240
 ```
 
 ## Build

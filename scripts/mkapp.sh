@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 APP=build/farscroll.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-swiftc -O farscroll.swift -o "$APP/Contents/MacOS/farscroll"
+MIN=$(plutil -extract LSMinimumSystemVersion raw scripts/Info.plist)
+swiftc -O -target "$(uname -m)-apple-macosx$MIN" Sources/*.swift -o "$APP/Contents/MacOS/farscroll"
 cp scripts/Info.plist "$APP/Contents/Info.plist"
 # A stable identity keeps the Accessibility permission across rebuilds.
 IDENTITY="${CODESIGN_IDENTITY:-rhsev dev}"
