@@ -139,16 +139,10 @@ struct WelcomeView: View {
             Text("How to use it").font(.headline)
             step(1, "Hold \(settings.click.symbols) and click the window that should scroll. A ring marks the spot.")
             step(2, "Work in another window. \(scrolling)")
-            step(3, "Hold \(settings.click.symbols) and click the same spot again to stop.")
-            if let toggle = settings.shortcuts[.toggle] {
-                paragraph("\(toggle.text) or a click on the menu bar icon chooses the window in front. "
-                    + "A right click on the icon leads to the settings.")
-                    .foregroundStyle(.secondary)
-            } else {
-                paragraph("A click on the menu bar icon chooses the window in front. "
-                    + "A right click on it leads to the settings.")
-                    .foregroundStyle(.secondary)
-            }
+            step(3, "Hold \(settings.click.symbols) and right-click anywhere to stop.")
+            paragraph((settings.shortcuts[.toggle].map { "\($0.text) chooses the window in front. " } ?? "")
+                + "The icon in the menu bar opens a menu with the chosen window and the settings.")
+                .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 6) {
                 LabeledContent("Scroll the chosen window with") { SourceToggles(settings: settings) }
                 paragraph("Without a mouse, turn both off. The trackpad then works as usual and the keys "

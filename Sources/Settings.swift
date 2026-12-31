@@ -365,7 +365,8 @@ struct SettingsView: View {
             } header: {
                 Text("Choose a Window")
             } footer: {
-                note("Hold these keys and click the window that should scroll. At least two are needed.")
+                note("Hold these keys and click the window that should scroll. A right click with them stops it. "
+                    + "At least two are needed.")
             }
 
             Section {

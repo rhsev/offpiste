@@ -11,8 +11,6 @@ let holdSteps = 11.0
 let holdDelay = 0.35
 let settings = Settings()
 
-/// A hyper click this close to the current spot turns the redirect off.
-let sameSpot = 100.0
 /// Karabiner sends this key when the hyper key was tapped alone. It does not see
 /// clicks of mice it leaves alone, so a quick hyper click counts as a tap for it.
 let hyperTapKey = Int64(kVK_F19)
@@ -218,7 +216,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var welcomeWindow = WelcomeWindow(settings, login)
     private var hotKeys: [EventHotKeyRef] = []
     private var clickTap: CFMachPort?
-    private var swallowingClick = false
+    /// The button of a hyper click until it is released.
+    private var swallowed: CGMouseButton?
     /// Enabled only for a moment after a hyper click.
     private var hyperTap: CFMachPort?
     private var hyperTapEnd: DispatchWorkItem?
@@ -226,9 +225,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         menu.delegate = self
-        item.button?.target = self
-        item.button?.action = #selector(iconClicked)
-        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        item.menu = menu
         NSApp.mainMenu = mainMenu()
         installHotKeyHandler()
         registerHotKeys()
@@ -270,31 +267,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Chooses the window under the pointer without bringing it forward.
     private func hyperClick(at point: CGPoint) {
         guard let (window, offset) = hit(point), window.pid != getpid() else { return NSSound.beep() }
-        if on, window.id == chosen, let current = target() {
-            guard let offset, hypot(offset.x - current.spot.x, offset.y - current.spot.y) > sameSpot else {
-                turn(on: false)
-                return marker.show(at: point, on: false)
-            }
-        }
         chosen = window.id
         chosenSpot = offset
         turn(on: true)
         if on { marker.show(at: point, on: true) }
     }
 
-    // MARK: Switching
-
-    @objc private func iconClicked() {
-        let event = NSApp.currentEvent
-        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
-            // A menu that stays attached would swallow the plain click.
-            item.menu = menu
-            item.button?.performClick(nil)
-            item.menu = nil
-        } else {
-            toggle()
-        }
+    private func hyperRightClick(at point: CGPoint) {
+        turn(on: false)
+        marker.show(at: point, on: false)
     }
+
+    // MARK: Switching
 
     /// Off if the redirect is working, otherwise on with the window in front.
     @objc func toggle() {
@@ -409,7 +393,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watchClicks() }
             return
         }
-        clickTap = makeTap([.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { _, type, event, info in
+        clickTap = makeTap([.leftMouseDown, .leftMouseDragged, .leftMouseUp,
+                             .rightMouseDown, .rightMouseDragged, .rightMouseUp]) { _, type, event, info in
             let me = Unmanaged<Controller>.fromOpaque(info!).takeUnretainedValue()
             return me.handleClick(type, event) ? nil : Unmanaged.passUnretained(event)
         }
@@ -417,27 +402,34 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Returns true for hyper clicks. The window must not see any part of them.
     private func handleClick(_ type: CGEventType, _ event: CGEvent) -> Bool {
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            swallowingClick = false
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            swallowed = nil
             if let clickTap { CGEvent.tapEnable(tap: clickTap, enable: true) }
             return false
-        case .leftMouseDown:
+        }
+        let button: CGMouseButton = [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(type) ? .left : .right
+        switch type {
+        case .leftMouseDown, .rightMouseDown:
             let point = event.location
-            swallowingClick = event.flags.intersection(Shortcut.usable.eventFlags) == settings.click.eventFlags
+            let hyper = event.flags.intersection(Shortcut.usable.eventFlags) == settings.click.eventFlags
             // The work waits until the event has passed, so clicks are never held up.
-            if swallowingClick {
+            if hyper {
+                swallowed = button
                 catchHyperTap()
-                DispatchQueue.main.async { self.hyperClick(at: point) }
+                DispatchQueue.main.async {
+                    if button == .left { self.hyperClick(at: point) } else { self.hyperRightClick(at: point) }
+                }
             } else {
-                DispatchQueue.main.async { self.noteClick(at: point) }
+                if swallowed == button { swallowed = nil }
+                if button == .left { DispatchQueue.main.async { self.noteClick(at: point) } }
             }
-            return swallowingClick
-        case .leftMouseUp:
-            defer { swallowingClick = false }
-            return swallowingClick
+            return hyper
+        case .leftMouseUp, .rightMouseUp:
+            guard swallowed == button else { return false }
+            swallowed = nil
+            return true
         default:
-            return swallowingClick
+            return swallowed == button
         }
     }
 
@@ -530,6 +522,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         add(menu, "Choose Window: \(settings.click.symbols) Click", nil)
+        add(menu, "Stop: \(settings.click.symbols) Right Click", nil)
         let keys = [Settings.Action.up, .down].compactMap { settings.shortcuts[$0]?.text }
         if !keys.isEmpty { add(menu, "Scroll with Keys: " + keys.joined(separator: ", "), nil) }
         menu.addItem(.separator())

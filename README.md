@@ -17,14 +17,20 @@ sends nothing over the network.
 Hold `⌃⌥⇧⌘` (hyper) and click the window that should scroll. The window does not
 come forward and does not receive the click. A ring marks the spot.
 
-| Hyper click on | Effect |
+| Click | Effect |
 |---|---|
-| a window | chooses it and turns the redirect on |
-| another pane of the chosen window | scrolls that pane from now on |
-| the same spot of the chosen window | turns the redirect off |
+| hyper click on a window | chooses it and turns the redirect on |
+| hyper click on another pane of the chosen window | scrolls that pane from now on |
+| hyper right click anywhere | turns the redirect off |
 
-`⌃⌥S` or a click on the menu bar icon chooses the window in front. The same
-shortcut or click turns the redirect off again.
+No app receives these clicks. On a trackpad, a hyper right click is a click with
+two fingers.
+
+`⌃⌥S` chooses the window in front. The same shortcut turns the redirect off
+again.
+
+A click on the menu bar icon opens a menu. It shows the chosen window, turns the
+redirect on or off and leads to the settings.
 
 offpiste scrolls the pane that was clicked last in the chosen window, for
 example the message list in Mail. After a click on the title bar or toolbar it
@@ -34,8 +40,6 @@ trackpad and the wheel scroll the spot under the pointer.
 `⌃⌥Page Up` and `⌃⌥Page Down` scroll the chosen window, too. They work with the
 redirect off, and they scroll the front window if none has been chosen. Holding
 a key keeps scrolling.
-
-A right click on the icon opens the menu, which shows the chosen window.
 
 The window has to be on a visible space. It may be covered by other windows. If
 it is closed or on a hidden space, everything scrolls normally and the icon
@@ -55,9 +59,9 @@ window under the pointer as usual.
 | The trackpad works, the keys scroll | off | off |
 
 The keys scroll the chosen window in every setup. With both boxes off, a hyper
-click chooses the window for the keys only. A second one on the same spot
-releases it, and the keys scroll the front window again. On a MacBook keyboard
-Page Up and Page Down are `fn↑` and `fn↓`.
+click chooses the window for the keys only. A hyper right click releases it, and
+the keys scroll the front window again. On a MacBook keyboard Page Up and Page
+Down are `fn↑` and `fn↓`.
 
 offpiste recognizes a trackpad by the beginning and end of its gestures. A Magic
 Mouse probably counts as a trackpad for that reason, which has not been tested.
@@ -65,7 +69,7 @@ Programs that smooth the mouse wheel can blur the difference.
 
 ## Settings
 
-A right click on the menu bar icon leads to the settings. Changes take effect at
+The settings are in the menu of the menu bar icon. Changes take effect at
 once.
 
 - Open at login, off by default.
