@@ -275,6 +275,7 @@ struct Recorder: NSViewRepresentable {
 
 struct SettingsView: View {
     @ObservedObject var settings: Settings
+    let login: LoginItem
     @State private var problem: String?
 
     private static let modifiers: [(String, String, NSEvent.ModifierFlags)] = [
@@ -283,6 +284,8 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section { LoginToggle(login: login) }
+
             Section {
                 LabeledContent("Click with") {
                     HStack(spacing: 14) {
@@ -352,13 +355,17 @@ struct SettingsView: View {
 
 final class SettingsWindow {
     private let settings: Settings
+    private let login: LoginItem
     private(set) var window: NSWindow?
 
-    init(_ settings: Settings) { self.settings = settings }
+    init(_ settings: Settings, _ login: LoginItem) {
+        self.settings = settings
+        self.login = login
+    }
 
     func make() -> NSWindow {
         if let window { return window }
-        let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(settings: settings)))
+        let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(settings: settings, login: login)))
         w.title = "farscroll Settings"
         w.styleMask = [.titled, .closable]
         w.isReleasedWhenClosed = false
@@ -369,6 +376,7 @@ final class SettingsWindow {
 
     func show() {
         let w = make()
+        login.refresh()
         NSApp.activate()
         w.makeKeyAndOrderFront(nil)
     }

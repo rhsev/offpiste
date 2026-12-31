@@ -5,7 +5,12 @@ app. The pointer and the keyboard focus stay where they are. The mouse wheel
 keeps scrolling the window under the pointer.
 
 farscroll is a menu bar app for macOS 27.3 and later. It needs the Accessibility
-permission.
+permission. Without it, a window opens at the start that leads to the right place in
+System Settings and then explains the use.
+
+With this permission farscroll sees mouse clicks and scrolling, and key presses
+for about a second after a window was chosen with a click. It saves none of this and
+sends nothing over the network.
 
 ## Use
 
@@ -43,6 +48,7 @@ The redirect is off after every start.
 A right click on the menu bar icon leads to the settings. Changes take effect at
 once.
 
+- Open at login, off by default.
 - The modifiers for choosing a window with a click. At least two are needed.
 - The shortcuts for the trackpad redirect and for scrolling up and down.
 - The distance per key press or knob step, 180 points by default.

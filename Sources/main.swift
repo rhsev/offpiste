@@ -210,7 +210,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var gestureTarget: Window?
     private var tap: CFMachPort?
     private let marker = Marker()
-    private let settingsWindow = SettingsWindow(settings)
+    private let login = LoginItem()
+    private lazy var settingsWindow = SettingsWindow(settings, login)
+    private lazy var welcomeWindow = WelcomeWindow(settings, login)
     private var hotKeys: [EventHotKeyRef] = []
     private var clickTap: CFMachPort?
     private var swallowingClick = false
@@ -229,8 +231,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         registerHotKeys()
         settings.changed = { [weak self] in self?.registerHotKeys() }
         updateIcon()
-        AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         watchClicks()
+        if !AXIsProcessTrusted() { welcomeWindow.show() }
     }
 
     /// The chosen window if it is visible.
@@ -288,6 +290,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Off if the redirect is working, otherwise on with the window in front.
     @objc func toggle() {
+        guard AXIsProcessTrusted() else { return welcomeWindow.show() }
         if on && target() != nil { return turn(on: false) }
         guard let front = frontWindow() else {
             NSSound.beep()
@@ -377,13 +380,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Hyper click
 
     private func watchClicks() {
+        // Asking for a tap without the permission would bring up the system dialog on its own.
+        guard AXIsProcessTrusted() else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watchClicks() }
+            return
+        }
         clickTap = makeTap([.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { _, type, event, info in
             let me = Unmanaged<Controller>.fromOpaque(info!).takeUnretainedValue()
             return me.handleClick(type, event) ? nil : Unmanaged.passUnretained(event)
-        }
-        // Without the permission there is no tap yet. Try again until it is granted.
-        if clickTap == nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.watchClicks() }
         }
     }
 
@@ -479,7 +483,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateIcon()
         menu.removeAllItems()
         if !AXIsProcessTrusted() {
-            add(menu, "Allow Accessibility…", #selector(openAccessibilitySettings))
+            add(menu, "Allow Accessibility…", #selector(openWelcome))
             menu.addItem(.separator())
         }
         let window = target()
@@ -506,6 +510,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !keys.isEmpty { add(menu, "Scroll with Keys: " + keys.joined(separator: ", "), nil) }
         menu.addItem(.separator())
         add(menu, "Settings…", #selector(openSettings))
+        add(menu, "How to Use farscroll", #selector(openWelcome))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit farscroll", action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
@@ -528,6 +533,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openSettings() { settingsWindow.show() }
+    @objc private func openWelcome() { welcomeWindow.show() }
 
     /// Never visible, but it makes ⌘W and ⌘Q work in the settings window.
     private func mainMenu() -> NSMenu {
@@ -539,10 +545,6 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return bar
     }
 
-    @objc private func openAccessibilitySettings() {
-        NSWorkspace.shared.open(URL(string:
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-    }
 }
 
 // MARK: - Check
