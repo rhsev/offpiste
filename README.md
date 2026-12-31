@@ -1,6 +1,6 @@
 # farscroll
 
-Scrolls a Safari window with the trackpad while the mouse works in another
+Scrolls one chosen window with the trackpad while the mouse works in another
 app. The pointer and the keyboard focus stay where they are. The mouse wheel
 keeps scrolling the window under the pointer.
 
@@ -9,19 +9,33 @@ permission.
 
 ## Use
 
-| Shortcut | Effect |
-|---|---|
-| `⌃⌥S` | Turns the redirect on or off. With a Safari window in front that is not the chosen one, it chooses that window and turns the redirect on. |
-| `⌃⌥Page Up`, `⌃⌥Page Down` | Scroll the chosen window, or the front Safari window if none is chosen. They work with the redirect off, too. Holding a key keeps scrolling. |
+1. Click into the window that should scroll.
+2. Click the menu bar icon or press `⌃⌥S`.
+3. Work anywhere else with the mouse and scroll with the trackpad.
 
-The Safari window has to be on a visible space. It may be covered by other
-windows. If it is closed or on a hidden space, the trackpad scrolls normally
-and the menu bar icon shows an exclamation mark.
+The same click or shortcut turns the redirect off again. To change the window,
+turn the redirect off, click into the other window and turn it on.
 
-With the pointer over the chosen window, the trackpad scrolls the spot under
-the pointer. From anywhere else it scrolls the middle of the window.
+farscroll scrolls the pane that was clicked last in the chosen window, for
+example the message list in Mail. After a click on the title bar or toolbar it
+scrolls the middle of the window. With the pointer over the chosen window, the
+trackpad scrolls the spot under the pointer.
+
+`⌃⌥Page Up` and `⌃⌥Page Down` scroll the chosen window, too. They work with the
+redirect off, and they scroll the front window if none has been chosen. Holding
+a key keeps scrolling.
+
+A right click on the icon opens the menu, which shows the chosen window.
+
+The window has to be on a visible space. It may be covered by other windows. If
+it is closed or on a hidden space, the trackpad scrolls normally and the icon
+shows an exclamation mark.
 
 The redirect is off after every start.
+
+## Apps
+
+Tested on macOS 27.3 with Safari, Zen, Mail, Strongbox and the Claude app.
 
 ## Keyboard knob
 

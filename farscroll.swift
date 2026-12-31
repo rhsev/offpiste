@@ -6,8 +6,6 @@ import Carbon.HIToolbox
 
 // MARK: - Settings
 
-let appBundleID = "com.apple.Safari"
-let appName = "Safari"
 /// Points scrolled per key press or knob step.
 /// Change it with `defaults write com.rhsev.farscroll step 240`.
 var keyStep: Double {
@@ -31,38 +29,6 @@ let windowNumberField = CGEventField(rawValue: 51)!
 @_silgen_name("_AXUIElementGetWindow")
 func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
-// MARK: - Windows
-
-struct Window {
-    let id: CGWindowID
-    let pid: pid_t
-    let frame: CGRect
-}
-
-/// Normal windows on the visible spaces, front to back.
-func visibleWindows() -> [Window] {
-    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        as? [[String: Any]] ?? []
-    return list.compactMap { w in
-        guard w[kCGWindowLayer as String] as? Int == 0,
-              (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-              let id = w[kCGWindowNumber as String] as? CGWindowID,
-              let pid = w[kCGWindowOwnerPID as String] as? pid_t,
-              let bounds = w[kCGWindowBounds as String] as? NSDictionary,
-              let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
-        return Window(id: id, pid: pid, frame: frame)
-    }
-}
-
-func appPID() -> pid_t? {
-    NSRunningApplication.runningApplications(withBundleIdentifier: appBundleID).first?.processIdentifier
-}
-
-func frontAppWindow(in windows: [Window] = visibleWindows()) -> Window? {
-    guard let pid = appPID() else { return nil }
-    return windows.first { $0.pid == pid && $0.frame.height > 200 }
-}
-
 // MARK: - Accessibility helpers
 
 func attribute(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -79,15 +45,56 @@ func axWindow(_ w: Window) -> AXUIElement? {
     }
 }
 
+// MARK: - Windows
+
+struct Window {
+    let id: CGWindowID
+    let pid: pid_t
+    let frame: CGRect
+    /// Where scrolling lands, counted from the top left corner of the window.
+    var spot: CGPoint
+
+    var app: NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }
+    var appName: String { app?.localizedName ?? "window" }
+}
+
+/// Normal windows on the visible spaces, front to back.
+func visibleWindows() -> [Window] {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        as? [[String: Any]] ?? []
+    return list.compactMap { w in
+        guard w[kCGWindowLayer as String] as? Int == 0,
+              (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+              let id = w[kCGWindowNumber as String] as? CGWindowID,
+              let pid = w[kCGWindowOwnerPID as String] as? pid_t,
+              let bounds = w[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+        return Window(id: id, pid: pid, frame: frame, spot: CGPoint(x: frame.width / 2, y: frame.height / 2))
+    }
+}
+
+/// The focused window of the frontmost app, or its first visible one.
+func frontWindow(in windows: [Window] = visibleWindows()) -> Window? {
+    guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 0.5)
+    if let focused = attribute(app, "AXFocusedWindow") {
+        var id: CGWindowID = 0
+        if _AXUIElementGetWindow(focused as! AXUIElement, &id) == .success,
+           let match = windows.first(where: { $0.id == id }) { return match }
+    }
+    return windows.first { $0.pid == pid && $0.frame.height > 200 }
+}
+
 // MARK: - Delivery
 
 func deliver(_ e: CGEvent, to w: Window) {
-    e.location = CGPoint(x: w.frame.midX, y: w.frame.midY)
+    e.location = CGPoint(x: w.frame.minX + w.spot.x, y: w.frame.minY + w.spot.y)
     e.flags = []
     e.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(w.id))
     e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(w.id))
     e.setIntegerValueField(windowNumberField, value: Int64(w.id))
-    setWindowLocation?(e, CGPoint(x: w.frame.width / 2, y: w.frame.height / 2))
+    setWindowLocation?(e, w.spot)
     e.postToPid(w.pid)
 }
 
@@ -149,18 +156,24 @@ final class KeyScroller {
 
 final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let menu = NSMenu()
     private let keys = KeyScroller()
     private var on = false
     private var chosen: CGWindowID?
+    /// The last click, kept so scrolling lands in the pane that was clicked.
+    private var click: (window: CGWindowID, offset: CGPoint)?
+    private var chosenSpot: CGPoint?
     /// Decided when the fingers touch down and kept until the next touch, so momentum follows.
     private var gestureTarget: Window?
     private var tap: CFMachPort?
     private var watch: Timer?
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        let menu = NSMenu()
         menu.delegate = self
-        item.menu = menu
+        item.button?.target = self
+        item.button?.action = #selector(iconClicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in self?.noteClick() }
         registerHotKeys()
         updateIcon()
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -168,30 +181,52 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The chosen window if it is visible.
     private func target(in windows: [Window] = visibleWindows()) -> Window? {
-        chosen.flatMap { id in windows.first { $0.id == id } }
+        guard var window = windows.first(where: { $0.id == chosen }) else { return nil }
+        // After the window shrank the spot may lie outside, then the middle has to do.
+        if let spot = chosenSpot, spot.x < window.frame.width, spot.y < window.frame.height {
+            window.spot = spot
+        }
+        return window
+    }
+
+    private func noteClick() {
+        guard let pointer = CGEvent(source: nil)?.location,
+              let window = visibleWindows().first(where: { $0.frame.contains(pointer) }) else { return }
+        let offset = CGPoint(x: pointer.x - window.frame.minX, y: pointer.y - window.frame.minY)
+        // Title bars and toolbars do not scroll, a click there says nothing about the pane.
+        guard offset.y > 90 else { return }
+        click = (window.id, offset)
+        if window.id == chosen { chosenSpot = offset }
     }
 
     // MARK: Switching
 
-    @objc func toggle() {
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == appBundleID
-            ? frontAppWindow() : nil
-        if let front, front.id != chosen {
-            chosen = front.id
-            turn(on: true)
+    @objc private func iconClicked() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            // A menu that stays attached would swallow the plain click.
+            item.menu = menu
+            item.button?.performClick(nil)
+            item.menu = nil
         } else {
-            turn(on: !on)
+            toggle()
         }
     }
 
-    @objc func chooseFrontWindow() {
-        chosen = frontAppWindow()?.id
-        turn(on: chosen != nil)
+    /// Off if the redirect is working, otherwise on with the window in front.
+    @objc func toggle() {
+        if on && target() != nil { return turn(on: false) }
+        guard let front = frontWindow() else {
+            NSSound.beep()
+            return turn(on: false)
+        }
+        chosen = front.id
+        chosenSpot = click?.window == front.id ? click?.offset : nil
+        turn(on: true)
     }
 
     private func turn(on wanted: Bool) {
-        if wanted && target() == nil { chosen = frontAppWindow()?.id }
-        on = wanted && chosen != nil && startTap()
+        on = wanted && startTap()
         if wanted && !on { NSSound.beep() }
         gestureTarget = nil
         if let tap { CGEvent.tapEnable(tap: tap, enable: on) }
@@ -210,10 +245,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let (symbol, text): (String, String)
         if !on {
             (symbol, text) = ("arrow.up.arrow.down.circle", "Trackpad scrolls normally")
-        } else if target() != nil {
-            (symbol, text) = ("arrow.up.arrow.down.circle.fill", "Trackpad scrolls \(appName)")
+        } else if let window = target() {
+            (symbol, text) = ("arrow.up.arrow.down.circle.fill", "Trackpad scrolls \(window.appName)")
         } else {
-            (symbol, text) = ("exclamationmark.circle", "\(appName) window not visible, trackpad scrolls normally")
+            (symbol, text) = ("exclamationmark.circle", "Chosen window not visible, trackpad scrolls normally")
         }
         guard item.button?.toolTip != text else { return }
         item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)?
@@ -294,7 +329,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard pressed else { return keys.release(direction) }
         // The keys work whether or not the trackpad is redirected.
         let windows = visibleWindows()
-        guard let window = target(in: windows) ?? frontAppWindow(in: windows) else { return }
+        guard let window = target(in: windows) ?? frontWindow(in: windows) else { return }
         keys.press(direction, window: window)
     }
 
@@ -307,18 +342,24 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, "Allow Accessibility…", #selector(openAccessibilitySettings))
             menu.addItem(.separator())
         }
-        let main = add(menu, "Scroll \(appName) with Trackpad", #selector(toggle), key: "s")
-        main.state = on ? .on : .off
-        var title = "Window: none chosen"
-        if chosen != nil {
-            title = "Window: not visible"
-            if let w = target() {
-                let name = axWindow(w).flatMap { attribute($0, "AXTitle") as? String } ?? ""
-                title = "Window: " + (name.isEmpty ? "untitled" : name.count > 50 ? name.prefix(49) + "…" : name)
-            }
+        let window = target()
+        if on, window != nil {
+            add(menu, "Stop Scrolling with Trackpad", #selector(toggle), key: "s")
+        } else {
+            let front = frontWindow()
+            add(menu, "Scroll \(front?.appName ?? "Front Window") with Trackpad",
+                front == nil ? nil : #selector(toggle), key: "s")
         }
-        add(menu, title, nil)
-        add(menu, "Use Front \(appName) Window", frontAppWindow() == nil ? nil : #selector(chooseFrontWindow))
+        if let window {
+            let name = axWindow(window).flatMap { attribute($0, "AXTitle") as? String } ?? ""
+            let title = name.isEmpty ? window.appName : name.count > 50 ? name.prefix(49) + "…" : name
+            let entry = add(menu, "Window: " + title, nil)
+            let icon = window.app?.icon?.copy() as? NSImage
+            icon?.size = NSSize(width: 16, height: 16)
+            entry.image = icon
+        } else {
+            add(menu, chosen == nil ? "Window: none chosen" : "Window: not visible", nil)
+        }
         menu.addItem(.separator())
         add(menu, "Scroll with Keys: ⌃⌥ Page Up / Page Down", nil)
         menu.addItem(.separator())
@@ -343,7 +384,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 // MARK: - Check
 
-/// Scrolls the front window down and back up, and reads the scroll bar in between.
+/// Scrolls the front Safari window down and back up, and reads the scroll bar in between.
+/// Safari is the reference because it ignores events that are not addressed exactly.
 func check() -> Int32 {
     func webArea(_ e: AXUIElement, _ depth: Int = 0) -> AXUIElement? {
         if attribute(e, "AXRole") as? String == "AXWebArea" { return e }
@@ -355,10 +397,12 @@ func check() -> Int32 {
     }
     guard AXIsProcessTrusted() else { print("Accessibility permission is missing."); return 2 }
     guard setWindowLocation != nil else { print("CGEventSetWindowLocation no longer exists."); return 1 }
-    guard let window = frontAppWindow(), let ax = axWindow(window), let web = webArea(ax),
+    let safari = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").first
+    guard let window = visibleWindows().first(where: { $0.pid == safari?.processIdentifier && $0.frame.height > 200 }),
+          let ax = axWindow(window), let web = webArea(ax),
           let parent = attribute(web, "AXParent"),
           let bar = attribute(parent as! AXUIElement, "AXVerticalScrollBar") else {
-        print("No scrollable \(appName) page is visible.")
+        print("No scrollable Safari page is visible.")
         return 2
     }
     func position() -> Double { attribute(bar as! AXUIElement, "AXValue") as? Double ?? 0 }
@@ -373,7 +417,7 @@ func check() -> Int32 {
     let moved = position()
     burst(-direction)
     print(String(format: "scroll bar: %.4f, after scrolling %.4f, back %.4f", before, moved, position()))
-    print(moved != before ? "OK, \(appName) scrolls." : "FAILED, \(appName) ignored the events.")
+    print(moved != before ? "OK, Safari scrolls." : "FAILED, Safari ignored the events.")
     return moved != before ? 0 : 1
 }
 
