@@ -16,6 +16,16 @@ var keyStep: Double {
 let holdSpeed = 2000.0
 let holdDelay = 0.35
 
+/// Hyper + click chooses a window. All four keys have to be down.
+let hyper: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
+/// A hyper click this close to the current spot turns the redirect off.
+let sameSpot = 100.0
+/// Karabiner sends this key when the hyper key was tapped alone. It does not see
+/// clicks of mice it leaves alone, so a quick hyper click counts as a tap for it.
+let hyperTapKey = Int64(kVK_F19)
+/// Karabiner's default time limit for a tap, plus some slack.
+let hyperTapWindow = 1.2
+
 // MARK: - Private calls
 
 // Safari ignores background scrolls that carry no window-relative location.
@@ -152,6 +162,46 @@ final class KeyScroller {
     }
 }
 
+// MARK: - Marker
+
+/// A ring that fades out where a hyper click landed, because the click itself has no visible effect.
+final class Marker {
+    private var panel: NSPanel?
+
+    func show(at point: CGPoint, on: Bool) {
+        panel?.orderOut(nil)
+        let size = 44.0
+        // Quartz counts from the top of the first screen, AppKit from its bottom.
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let p = NSPanel(contentRect: NSRect(x: point.x - size / 2, y: top - point.y - size / 2, width: size, height: size),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.ignoresMouseEvents = true
+        p.level = .statusBar
+        p.isReleasedWhenClosed = false
+        p.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
+        let ring = CAShapeLayer()
+        ring.path = CGPath(ellipseIn: CGRect(x: 4, y: 4, width: size - 8, height: size - 8), transform: nil)
+        ring.lineWidth = 5
+        ring.fillColor = nil
+        ring.strokeColor = (on ? NSColor.controlAccentColor : NSColor.systemGray).cgColor
+        let view = NSView()
+        view.wantsLayer = true
+        p.contentView = view
+        view.layer?.addSublayer(ring)
+        p.orderFrontRegardless()
+        panel = p
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.8
+            p.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            p.orderOut(nil)
+            if self?.panel === p { self?.panel = nil }
+        })
+    }
+}
+
 // MARK: - App
 
 final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -166,6 +216,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Decided when the fingers touch down and kept until the next touch, so momentum follows.
     private var gestureTarget: Window?
     private var tap: CFMachPort?
+    private let marker = Marker()
+    private var clickTap: CFMachPort?
+    private var swallowingClick = false
+    /// Enabled only for a moment after a hyper click.
+    private var hyperTap: CFMachPort?
+    private var hyperTapEnd: DispatchWorkItem?
     private var watch: Timer?
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -173,10 +229,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.target = self
         item.button?.action = #selector(iconClicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in self?.noteClick() }
         registerHotKeys()
         updateIcon()
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        watchClicks()
     }
 
     /// The chosen window if it is visible.
@@ -189,14 +245,33 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return window
     }
 
-    private func noteClick() {
-        guard let pointer = CGEvent(source: nil)?.location,
-              let window = visibleWindows().first(where: { $0.frame.contains(pointer) }) else { return }
-        let offset = CGPoint(x: pointer.x - window.frame.minX, y: pointer.y - window.frame.minY)
-        // Title bars and toolbars do not scroll, a click there says nothing about the pane.
-        guard offset.y > 90 else { return }
+    /// The window under a point and the place in it, nil for the place in title bars and toolbars.
+    private func hit(_ point: CGPoint) -> (window: Window, offset: CGPoint?)? {
+        guard let window = visibleWindows().first(where: { $0.frame.contains(point) }) else { return nil }
+        let offset = CGPoint(x: point.x - window.frame.minX, y: point.y - window.frame.minY)
+        // Bars at the top do not scroll, a click there says nothing about the pane.
+        return (window, offset.y > 90 ? offset : nil)
+    }
+
+    private func noteClick(at point: CGPoint) {
+        guard let (window, offset) = hit(point), let offset else { return }
         click = (window.id, offset)
         if window.id == chosen { chosenSpot = offset }
+    }
+
+    /// Chooses the window under the pointer without bringing it forward.
+    private func hyperClick(at point: CGPoint) {
+        guard let (window, offset) = hit(point) else { return NSSound.beep() }
+        if on, window.id == chosen, let current = target() {
+            guard let offset, hypot(offset.x - current.spot.x, offset.y - current.spot.y) > sameSpot else {
+                turn(on: false)
+                return marker.show(at: point, on: false)
+            }
+        }
+        chosen = window.id
+        chosenSpot = offset
+        turn(on: true)
+        if on { marker.show(at: point, on: true) }
     }
 
     // MARK: Switching
@@ -259,18 +334,22 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Trackpad
 
     private func startTap() -> Bool {
-        if tap != nil { return true }
-        let callback: CGEventTapCallBack = { _, type, event, info in
-            let me = Unmanaged<Controller>.fromOpaque(info!).takeUnretainedValue()
-            return me.handle(type, event) ? nil : Unmanaged.passUnretained(event)
+        if tap == nil {
+            tap = makeTap([.scrollWheel]) { _, type, event, info in
+                let me = Unmanaged<Controller>.fromOpaque(info!).takeUnretainedValue()
+                return me.handle(type, event) ? nil : Unmanaged.passUnretained(event)
+            }
         }
+        return tap != nil
+    }
+
+    private func makeTap(_ types: [CGEventType], _ callback: @escaping CGEventTapCallBack) -> CFMachPort? {
         guard let port = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-            eventsOfInterest: 1 << CGEventType.scrollWheel.rawValue, callback: callback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
+            eventsOfInterest: types.reduce(0) { $0 | 1 << $1.rawValue }, callback: callback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return nil }
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
-        tap = port
-        return true
+        return port
     }
 
     /// Returns true if the event was sent to the chosen window and must not go further.
@@ -295,6 +374,62 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let window = gestureTarget, let copy = event.copy() else { return false }
         deliver(copy, to: window)
         return true
+    }
+
+    // MARK: Hyper click
+
+    private func watchClicks() {
+        clickTap = makeTap([.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { _, type, event, info in
+            let me = Unmanaged<Controller>.fromOpaque(info!).takeUnretainedValue()
+            return me.handleClick(type, event) ? nil : Unmanaged.passUnretained(event)
+        }
+        // Without the permission there is no tap yet. Try again until it is granted.
+        if clickTap == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.watchClicks() }
+        }
+    }
+
+    /// Returns true for hyper clicks. The window must not see any part of them.
+    private func handleClick(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            swallowingClick = false
+            if let clickTap { CGEvent.tapEnable(tap: clickTap, enable: true) }
+            return false
+        case .leftMouseDown:
+            let point = event.location
+            swallowingClick = event.flags.isSuperset(of: hyper)
+            // The work waits until the event has passed, so clicks are never held up.
+            if swallowingClick {
+                catchHyperTap()
+                DispatchQueue.main.async { self.hyperClick(at: point) }
+            } else {
+                DispatchQueue.main.async { self.noteClick(at: point) }
+            }
+            return swallowingClick
+        case .leftMouseUp:
+            defer { swallowingClick = false }
+            return swallowingClick
+        default:
+            return swallowingClick
+        }
+    }
+
+    /// Swallows the key Karabiner sends if the hyper key is released soon after the click.
+    private func catchHyperTap() {
+        if hyperTap == nil {
+            hyperTap = makeTap([.keyDown, .keyUp]) { _, type, event, _ in
+                let isTap = (type == .keyDown || type == .keyUp)
+                    && event.getIntegerValueField(.keyboardEventKeycode) == hyperTapKey
+                return isTap ? nil : Unmanaged.passUnretained(event)
+            }
+        }
+        guard let hyperTap else { return }
+        CGEvent.tapEnable(tap: hyperTap, enable: true)
+        hyperTapEnd?.cancel()
+        let end = DispatchWorkItem { CGEvent.tapEnable(tap: hyperTap, enable: false) }
+        hyperTapEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + hyperTapWindow, execute: end)
     }
 
     // MARK: Keys
@@ -361,6 +496,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, chosen == nil ? "Window: none chosen" : "Window: not visible", nil)
         }
         menu.addItem(.separator())
+        add(menu, "Choose Window: ⌃⌥⇧⌘ Click", nil)
         add(menu, "Scroll with Keys: ⌃⌥ Page Up / Page Down", nil)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit farscroll", action: #selector(NSApplication.terminate(_:)),

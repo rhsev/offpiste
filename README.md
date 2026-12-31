@@ -9,12 +9,17 @@ permission.
 
 ## Use
 
-1. Click into the window that should scroll.
-2. Click the menu bar icon or press `⌃⌥S`.
-3. Work anywhere else with the mouse and scroll with the trackpad.
+Hold `⌃⌥⇧⌘` (hyper) and click the window that should scroll. The window does not
+come forward and does not receive the click. A ring marks the spot.
 
-The same click or shortcut turns the redirect off again. To change the window,
-turn the redirect off, click into the other window and turn it on.
+| Hyper click on | Effect |
+|---|---|
+| a window | chooses it and turns the redirect on |
+| another pane of the chosen window | scrolls that pane from now on |
+| the same spot of the chosen window | turns the redirect off |
+
+`⌃⌥S` or a click on the menu bar icon chooses the window in front. The same
+shortcut or click turns the redirect off again.
 
 farscroll scrolls the pane that was clicked last in the chosen window, for
 example the message list in Mail. After a click on the title bar or toolbar it
@@ -36,6 +41,14 @@ The redirect is off after every start.
 ## Apps
 
 Tested on macOS 27.3 with Safari, Zen, Mail, Strongbox and the Claude app.
+
+## Hyper key
+
+farscroll reacts to the four modifiers, whichever program sends them. A
+Karabiner-Elements rule can put them on Caps Lock and send F19 when Caps Lock is
+tapped alone. Karabiner does not see the clicks of a mouse it leaves alone and
+would send F19 after a quick hyper click. farscroll drops F19 for 1.2 seconds
+after such a click.
 
 ## Keyboard knob
 
