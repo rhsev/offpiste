@@ -29,7 +29,7 @@ At the first start a window leads to the Accessibility permission in System Sett
 | Action | Effect |
 |---|---|
 | `⌃⌥⇧⌘` click on a window | chooses it, a ring marks the spot |
-| trackpad | scrolls the chosen window |
+| two fingers on the trackpad | scroll the chosen window, one finger still moves the pointer |
 | `⌃⌥Page Up`, `⌃⌥Page Down` | scroll the chosen window |
 | `⌃⌥⇧⌘` right click anywhere | turns it off |
 | `⌃⌥S` | chooses the window in front, or turns it off |
