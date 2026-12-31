@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 
 APP=build/offpiste.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp icons/offpiste.icns "$APP/Contents/Resources/"
 MIN=$(plutil -extract LSMinimumSystemVersion raw scripts/Info.plist)
 swiftc -O -target "$(uname -m)-apple-macosx$MIN" Sources/*.swift -o "$APP/Contents/MacOS/offpiste"
 cp scripts/Info.plist "$APP/Contents/Info.plist"

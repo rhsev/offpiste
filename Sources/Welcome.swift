@@ -103,9 +103,9 @@ struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 14) {
-                Image(systemName: "arrow.up.arrow.down.circle.fill")
-                    .font(.system(size: 40))
-                    .foregroundStyle(.tint)
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 64, height: 64)
                     .accessibilityHidden(true)
                 Text("offpiste scrolls one window with the trackpad while the mouse works in another.")
                     .font(.title3)

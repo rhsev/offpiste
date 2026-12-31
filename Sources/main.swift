@@ -318,17 +318,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateIcon() {
-        let (symbol, text): (String, String)
+        let (image, text): (NSImage?, String)
         if !on {
-            (symbol, text) = ("arrow.up.arrow.down.circle", "Trackpad scrolls normally")
+            (image, text) = (Icon.off, "Trackpad scrolls normally")
         } else if let window = target() {
-            (symbol, text) = ("arrow.up.arrow.down.circle.fill", "Trackpad scrolls \(window.appName)")
+            (image, text) = (Icon.on, "Trackpad scrolls \(window.appName)")
         } else {
-            (symbol, text) = ("exclamationmark.circle", "Chosen window not visible, trackpad scrolls normally")
+            (image, text) = (Icon.missing, "Chosen window not visible, trackpad scrolls normally")
         }
         guard item.button?.toolTip != text else { return }
-        item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)?
-            .withSymbolConfiguration(.init(pointSize: 16, weight: .medium))
+        item.button?.image = image
+        item.button?.setAccessibilityLabel("offpiste, " + text)
         item.button?.toolTip = text
     }
 
