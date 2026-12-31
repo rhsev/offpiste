@@ -1,3 +1,5 @@
+<img src="icons/offpiste.svg" width="128" alt="">
+
 # offpiste
 
 offpiste is a menu bar app for the Mac that scrolls one window while you work in
