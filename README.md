@@ -1,155 +1,93 @@
 # offpiste
 
-Scrolls one chosen window while you work in another. The pointer and the
-keyboard focus stay where they are. The chosen window scrolls with the trackpad,
-the mouse wheel or two keys, depending on the settings.
+offpiste is a menu bar app for the Mac that scrolls one window while you work in
+another. You can read a long page in the browser and write in your editor without
+switching between them. The pointer and the keyboard stay where they are.
 
-offpiste is a menu bar app for macOS 27.3 and later. It needs the Accessibility
-permission. Without it, a window opens at the start that leads to the right place in
-System Settings and then explains the use.
+The article [Work in one window, scroll another](https://rhsev.com/work-in-one-window-scroll-another/)
+shows it in a short video.
 
-With this permission offpiste sees mouse clicks and scrolling, and key presses
-for about a second after a window was chosen with a click. It saves none of this and
-sends nothing over the network.
+## Install
+
+offpiste needs macOS 27.3 or later and a Mac with Apple silicon.
+
+```bash
+brew install --cask rhsev/tap/offpiste
+open -a offpiste
+```
+
+Without Homebrew, download the ZIP from the
+[latest release](https://github.com/rhsev/offpiste/releases/latest), unpack it and
+move `offpiste.app` to `/Applications`. The app is signed with a Developer ID and
+notarized by Apple.
+
+At the first start a window leads to the Accessibility permission in System Settings.
 
 ## Use
 
-Hold `⌃⌥⇧⌘` (hyper) and click the window that should scroll. The window does not
-come forward and does not receive the click. A ring marks the spot.
-
-| Click | Effect |
+| Action | Effect |
 |---|---|
-| hyper click on a window | chooses it and turns the redirect on |
-| hyper click on another pane of the chosen window | scrolls that pane from now on |
-| hyper right click anywhere | turns the redirect off |
+| `⌃⌥⇧⌘` click on a window | chooses it, a ring marks the spot |
+| trackpad | scrolls the chosen window |
+| `⌃⌥Page Up`, `⌃⌥Page Down` | scroll the chosen window |
+| `⌃⌥⇧⌘` right click anywhere | turns it off |
+| `⌃⌥S` | chooses the window in front, or turns it off |
 
-No app receives these clicks. On a trackpad, a hyper right click is a click with
-two fingers.
+The chosen window stays in the background and does not receive the click. The mouse
+wheel scrolls the window under the pointer as usual.
 
-`⌃⌥S` chooses the window in front. The same shortcut turns the redirect off
-again.
+If a window has several panes, offpiste scrolls the one you clicked. The chosen
+window may be covered by other windows.
 
-A click on the menu bar icon opens a menu. It shows the chosen window, turns the
-redirect on or off and leads to the settings.
+## Accessibility permission
 
-offpiste scrolls the pane that was clicked last in the chosen window, for
-example the message list in Mail. After a click on the title bar or toolbar it
-scrolls the middle of the window. With the pointer over the chosen window, the
-trackpad and the wheel scroll the spot under the pointer.
-
-`⌃⌥Page Up` and `⌃⌥Page Down` scroll the chosen window, too. While the redirect
-is off, they scroll the front window. Holding a key keeps scrolling.
-
-The window has to be on a visible space. It may be covered by other windows. If
-it is closed or on a hidden space, everything scrolls normally and the icon
-shows an exclamation mark.
-
-The redirect is off after every start.
-
-## What scrolls the chosen window
-
-Two checkboxes in the settings decide it. Whatever is not ticked scrolls the
-window under the pointer as usual.
-
-| Setup | Trackpad | Mouse wheel |
-|---|---|---|
-| The mouse works, the trackpad scrolls (default) | on | off |
-| The trackpad works, the mouse wheel scrolls | off | on |
-| The trackpad works, the keys scroll | off | off |
-
-The keys scroll the chosen window in every setup. With both boxes off, a hyper
-click chooses the window for the keys only. A hyper right click releases it, and
-the keys scroll the front window again. On a MacBook keyboard Page Up and Page
-Down are `fn↑` and `fn↓`.
-
-offpiste recognizes a trackpad by the beginning and end of its gestures. A Magic
-Mouse probably counts as a trackpad for that reason, which has not been tested.
-Programs that smooth the mouse wheel can blur the difference.
+macOS requires this permission before an app may pass scrolling on to other windows.
+With it, offpiste sees mouse clicks and scrolling, and key presses for about a
+second after a `⌃⌥⇧⌘` click. It saves none of this and sends nothing over the network.
 
 ## Settings
 
-The settings are in the menu of the menu bar icon. Changes take effect at
-once.
+The settings are in the menu of the menu bar icon.
 
-- Open at login, off by default.
-- What scrolls the chosen window, the trackpad by default.
-- The modifiers for choosing a window with a click. At least two are needed.
-- The shortcuts for turning the redirect on or off and for scrolling up and down.
-- The distance per key press or knob step, 180 points by default.
+- Open at login.
+- Scroll the chosen window with the trackpad, the mouse wheel, both or neither.
+  The shortcuts always scroll it.
+- The keys to hold for choosing a window with a click.
+- The shortcuts.
+- The distance per key press.
 
-The shortcuts in this text are the defaults.
+On a MacBook without a mouse, turn off both the trackpad and the mouse wheel. The
+trackpad then works as usual and the shortcuts scroll the chosen window. Page Up and
+Page Down are `fn↑` and `fn↓` there.
 
-## Apps
+## Details
 
-Tested on macOS 27.3 with Safari, Zen, Mail, Finder, Things, WezTerm, Strongbox
-and the Claude app.
-
-## Hyper key
-
-offpiste reacts to the modifiers, whichever program sends them. A
-Karabiner-Elements rule can put them on Caps Lock and send another key when Caps
-Lock is tapped alone, often Escape or F19. Karabiner does not see the clicks of a
-mouse it leaves alone and would send that key after a quick hyper click. offpiste
-drops one Escape or F19 in the 1.2 seconds after such a click.
-
-Hyperkey has a separate option for mouse clicks. While it is off, Caps Lock
-works as hyper for keys only, and offpiste does not react to a click with Caps
-Lock. Turn the option on in Hyperkey, or choose other modifiers for the click in
-the offpiste settings.
-
-## Keyboard knob
-
-Set the two directions of the knob to `⌃⌥Page Up` and `⌃⌥Page Down`, in VIA or
-in Karabiner-Elements. This Karabiner rule does it for a Keychron K11 Pro whose
-knob sends the volume keys. The volume keys on the same keyboard scroll as well.
-
-```json
-{
-  "description": "K11 Pro knob scrolls through offpiste",
-  "manipulators": [
-    {
-      "type": "basic",
-      "from": { "consumer_key_code": "volume_increment" },
-      "to": [{ "key_code": "page_down", "modifiers": ["left_control", "left_option"] }],
-      "conditions": [{ "type": "device_if", "identifiers": [{ "vendor_id": 13364, "product_id": 697 }] }]
-    },
-    {
-      "type": "basic",
-      "from": { "consumer_key_code": "volume_decrement" },
-      "to": [{ "key_code": "page_up", "modifiers": ["left_control", "left_option"] }],
-      "conditions": [{ "type": "device_if", "identifiers": [{ "vendor_id": 13364, "product_id": 697 }] }]
-    }
-  ]
-}
-```
-
-The volume keys sit on an interface of the K11 Pro that also reports as a mouse.
-Karabiner-Elements leaves such devices alone by default. Turn on "Modify events"
-for it in the Devices settings, or add this to the profile:
-
-```json
-"devices": [
-  {
-    "identifiers": {
-      "is_keyboard": true, "is_pointing_device": true,
-      "product_id": 697, "vendor_id": 13364
-    },
-    "ignore": false
-  }
-]
-```
+- While offpiste is off, the two scroll shortcuts scroll the window in front.
+- If the chosen window is closed or on a hidden space, everything scrolls normally
+  and the icon shows an exclamation mark.
+- After a click on a title bar or toolbar, offpiste scrolls the middle of the window.
+- Caps Lock can send `⌃⌥⇧⌘` with Karabiner-Elements or Hyperkey. Hyperkey has a
+  separate option for mouse clicks, which has to be on.
+- Some Karabiner-Elements rules send Escape or F19 when Caps Lock is tapped alone,
+  and also after a quick click. offpiste drops one such key press in the 1.2 seconds
+  after the click.
+- A keyboard knob can send the scroll shortcuts. [KNOB.md](KNOB.md) has an example.
+- Tested with Safari, Zen, Mail, Finder, Things, WezTerm, Strongbox and the Claude app.
+  A Magic Mouse has not been tested.
 
 ## Build
 
-`scripts/mkapp.sh` builds the app, installs it to `/Applications` and starts it.
-With `--no-install` it only builds.
+`scripts/mkapp.sh` builds the app, installs it to `/Applications` and starts it. With
+`--no-install` it only builds.
 
-## After a macOS update
+offpiste uses a private CoreGraphics function and an undocumented event field, which a
+macOS update can change. This command scrolls the front Safari window down and back
+and reports whether it moved:
 
-offpiste uses a private CoreGraphics function and an undocumented event field.
-This command scrolls the front Safari window down and back and reports whether
-it moved:
-
-```
+```bash
 /Applications/offpiste.app/Contents/MacOS/offpiste check
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
