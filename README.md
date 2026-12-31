@@ -75,8 +75,7 @@ Page Down are `fn↑` and `fn↓` there.
   and also after a quick click. offpiste drops one such key press in the 1.2 seconds
   after the click.
 - A keyboard knob can send the scroll shortcuts. [KNOB.md](KNOB.md) has an example.
-- Tested with Safari, Zen, Mail, Preview, Finder, Things, WezTerm, Strongbox and the
-  Claude app. A Magic Mouse has not been tested.
+- Tested with Safari, Zen, Mail, Preview, Finder and a few others. A Magic Mouse has not been tested.
 
 ## Build
 
