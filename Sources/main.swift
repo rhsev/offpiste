@@ -46,6 +46,28 @@ func axWindow(_ w: Window) -> AXUIElement? {
     }
 }
 
+/// In Single Page view, a PDF page that fits its window has nothing to scroll, and
+/// Preview turns a page for every single event. Such a pane has no scroll bar.
+func turnsPages(_ w: Window) -> Bool {
+    guard w.app?.bundleIdentifier == "com.apple.Preview", let window = axWindow(w) else { return false }
+    let point = CGPoint(x: w.frame.minX + w.spot.x, y: w.frame.minY + w.spot.y)
+    func pane(_ e: AXUIElement, _ depth: Int = 0) -> AXUIElement? {
+        if attribute(e, "AXRole") as? String == "AXScrollArea" {
+            var frame = CGRect.zero
+            guard let value = attribute(e, "AXFrame"),
+                  AXValueGetValue(value as! AXValue, .cgRect, &frame) else { return nil }
+            return frame.contains(point) ? e : nil
+        }
+        guard depth < 5 else { return nil }
+        for child in attribute(e, "AXChildren") as? [AXUIElement] ?? [] {
+            if let hit = pane(child, depth + 1) { return hit }
+        }
+        return nil
+    }
+    guard let pane = pane(window) else { return false }
+    return attribute(pane, "AXVerticalScrollBar") == nil
+}
+
 // MARK: - Windows
 
 struct Window {
@@ -115,11 +137,18 @@ final class KeyScroller {
     private var heldSince: Date?
     private var timer: Timer?
     private var window: Window?
+    /// One event per step instead of an even motion, so that a step turns one page.
+    private var pages = false
 
     func press(_ dir: Double, window: Window) {
-        if pending * dir < 0 { pending = 0 }
+        pages = turnsPages(window)
+        if pages || pending * dir < 0 { pending = 0 }
         self.window = window
-        pending += dir * settings.step
+        if pages {
+            scroll(window, points: Int32(dir * settings.step))
+        } else {
+            pending += dir * settings.step
+        }
         direction = dir
         heldSince = Date()
         guard timer == nil else { return }
@@ -133,6 +162,18 @@ final class KeyScroller {
     }
 
     private func tick() {
+        if pages, let window {
+            guard let since = heldSince else {
+                timer?.invalidate()
+                timer = nil
+                return
+            }
+            if Date().timeIntervalSince(since) > holdDelay {
+                scroll(window, points: Int32(direction * settings.step))
+                heldSince = Date()
+            }
+            return
+        }
         if let since = heldSince, Date().timeIntervalSince(since) > holdDelay {
             pending += direction * settings.step * holdSteps / 120
         }
