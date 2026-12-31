@@ -37,9 +37,8 @@ example the message list in Mail. After a click on the title bar or toolbar it
 scrolls the middle of the window. With the pointer over the chosen window, the
 trackpad and the wheel scroll the spot under the pointer.
 
-`⌃⌥Page Up` and `⌃⌥Page Down` scroll the chosen window, too. They work with the
-redirect off, and they scroll the front window if none has been chosen. Holding
-a key keeps scrolling.
+`⌃⌥Page Up` and `⌃⌥Page Down` scroll the chosen window, too. While the redirect
+is off, they scroll the front window. Holding a key keeps scrolling.
 
 The window has to be on a visible space. It may be covered by other windows. If
 it is closed or on a hidden space, everything scrolls normally and the icon

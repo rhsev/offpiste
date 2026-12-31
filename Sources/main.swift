@@ -237,7 +237,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func applySettings() {
         registerHotKeys()
-        if on { turn(on: true) } else if settings.keysOnly { chosen = nil }
+        if on { turn(on: true) }
     }
 
     /// The chosen window if it is visible.
@@ -296,8 +296,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func turn(on wanted: Bool) {
         on = wanted && (settings.keysOnly ? AXIsProcessTrusted() : startTap())
         if wanted && !on { NSSound.beep() }
-        // With nothing else to turn off, the keys go back to the front window.
-        if !on && settings.keysOnly { chosen = nil }
+        // Off releases the window for the keys, too. They go back to the front window.
+        if !on { chosen = nil }
         gestureTarget = nil
         lastWheel = .distantPast
         if let tap { CGEvent.tapEnable(tap: tap, enable: on && !settings.keysOnly) }
@@ -487,7 +487,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let direction = id == Settings.Action.up.number ? 1.0 : -1.0
         guard pressed else { return keys.release(direction) }
-        // The keys work whether or not the redirect is on.
+        // While the redirect is off, the keys scroll the front window.
         let windows = visibleWindows()
         guard let window = target(in: windows) ?? frontWindow(in: windows) else { return }
         keys.press(direction, window: window)
