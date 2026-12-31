@@ -160,6 +160,10 @@ struct WelcomeView: View {
 
     private var scrolling: String {
         let keys = [Settings.Action.up, .down].compactMap { settings.shortcuts[$0]?.text }.joined(separator: " and ")
+        if settings.sources.contains(.trackpad) {
+            let wheel = settings.sources.contains(.wheel) ? " or the mouse wheel" : ""
+            return "Two fingers on the trackpad\(wheel) scroll the chosen one. One finger still moves the pointer."
+        }
         if !settings.keysOnly { return "\(settings.sourceScrolls) the chosen one." }
         return keys.isEmpty ? "Set shortcuts for scrolling in the settings." : "\(keys) scroll the chosen one."
     }
