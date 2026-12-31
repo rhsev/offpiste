@@ -105,7 +105,7 @@ struct WelcomeView: View {
                     .font(.system(size: 40))
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
-                Text("farscroll scrolls one window with the trackpad while the mouse works in another.")
+                Text("offpiste scrolls one window with the trackpad while the mouse works in another.")
                     .font(.title3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -120,8 +120,8 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Allow Accessibility").font(.headline)
             paragraph("macOS asks for this permission before an app may pass scrolling on to other windows. "
-                + "Click Allow, then turn on farscroll in System Settings. This window continues by itself.")
-            paragraph("With it, farscroll sees mouse clicks and scrolling, and key presses for about a second "
+                + "Click Allow, then turn on offpiste in System Settings. This window continues by itself.")
+            paragraph("With it, offpiste sees mouse clicks and scrolling, and key presses for about a second "
                 + "after you choose a window. It saves none of this and sends nothing over the network.")
                 .foregroundStyle(.secondary)
             HStack {
@@ -184,7 +184,7 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
             let view = WelcomeView(permission: permission, settings: settings, login: login,
                                    close: { [weak self] in self?.window?.close() })
             let w = NSWindow(contentViewController: NSHostingController(rootView: view))
-            w.title = "farscroll"
+            w.title = "offpiste"
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.delegate = self

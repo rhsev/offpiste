@@ -366,7 +366,7 @@ final class SettingsWindow {
     func make() -> NSWindow {
         if let window { return window }
         let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(settings: settings, login: login)))
-        w.title = "farscroll Settings"
+        w.title = "offpiste Settings"
         w.styleMask = [.titled, .closable]
         w.isReleasedWhenClosed = false
         w.center()

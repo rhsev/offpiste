@@ -1,5 +1,5 @@
-// farscroll: scroll one chosen window with the trackpad or two keys while the
-// mouse works somewhere else. Menu bar app; `farscroll check` tests delivery.
+// offpiste: scroll one chosen window with the trackpad or two keys while the
+// mouse works somewhere else. Menu bar app; `offpiste check` tests delivery.
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -458,7 +458,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (action, shortcut) in settings.shortcuts {
             var ref: EventHotKeyRef?
             RegisterEventHotKey(shortcut.code, shortcut.carbonModifiers,
-                                EventHotKeyID(signature: 0x6673_636C, id: action.number),
+                                EventHotKeyID(signature: 0x6F66_7069, id: action.number),
                                 GetApplicationEventTarget(), 0, &ref)
             if let ref { hotKeys.append(ref) }
         }
@@ -510,9 +510,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !keys.isEmpty { add(menu, "Scroll with Keys: " + keys.joined(separator: ", "), nil) }
         menu.addItem(.separator())
         add(menu, "Settings…", #selector(openSettings))
-        add(menu, "How to Use farscroll", #selector(openWelcome))
+        add(menu, "How to Use offpiste", #selector(openWelcome))
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit farscroll", action: #selector(NSApplication.terminate(_:)),
+        menu.addItem(NSMenuItem(title: "Quit offpiste", action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
     }
 
@@ -539,9 +539,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func mainMenu() -> NSMenu {
         let items = NSMenu()
         items.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        items.addItem(withTitle: "Quit farscroll", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        items.addItem(withTitle: "Quit offpiste", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let bar = NSMenu()
-        bar.addItem(withTitle: "farscroll", action: nil, keyEquivalent: "").submenu = items
+        bar.addItem(withTitle: "offpiste", action: nil, keyEquivalent: "").submenu = items
         return bar
     }
 

@@ -1,14 +1,14 @@
-# farscroll
+# offpiste
 
 Scrolls one chosen window with the trackpad while the mouse works in another
 app. The pointer and the keyboard focus stay where they are. The mouse wheel
 keeps scrolling the window under the pointer.
 
-farscroll is a menu bar app for macOS 27.3 and later. It needs the Accessibility
+offpiste is a menu bar app for macOS 27.3 and later. It needs the Accessibility
 permission. Without it, a window opens at the start that leads to the right place in
 System Settings and then explains the use.
 
-With this permission farscroll sees mouse clicks and scrolling, and key presses
+With this permission offpiste sees mouse clicks and scrolling, and key presses
 for about a second after a window was chosen with a click. It saves none of this and
 sends nothing over the network.
 
@@ -26,7 +26,7 @@ come forward and does not receive the click. A ring marks the spot.
 `⌃⌥S` or a click on the menu bar icon chooses the window in front. The same
 shortcut or click turns the redirect off again.
 
-farscroll scrolls the pane that was clicked last in the chosen window, for
+offpiste scrolls the pane that was clicked last in the chosen window, for
 example the message list in Mail. After a click on the title bar or toolbar it
 scrolls the middle of the window. With the pointer over the chosen window, the
 trackpad scrolls the spot under the pointer.
@@ -62,10 +62,10 @@ and the Claude app.
 
 ## Hyper key
 
-farscroll reacts to the modifiers, whichever program sends them. A
+offpiste reacts to the modifiers, whichever program sends them. A
 Karabiner-Elements rule can put them on Caps Lock and send F19 when Caps Lock is
 tapped alone. Karabiner does not see the clicks of a mouse it leaves alone and
-would send F19 after a quick hyper click. farscroll drops F19 for 1.2 seconds
+would send F19 after a quick hyper click. offpiste drops F19 for 1.2 seconds
 after such a click.
 
 ## Keyboard knob
@@ -76,7 +76,7 @@ knob sends the volume keys. The volume keys on the same keyboard scroll as well.
 
 ```json
 {
-  "description": "K11 Pro knob scrolls through farscroll",
+  "description": "K11 Pro knob scrolls through offpiste",
   "manipulators": [
     {
       "type": "basic",
@@ -117,10 +117,10 @@ With `--no-install` it only builds.
 
 ## After a macOS update
 
-farscroll uses a private CoreGraphics function and an undocumented event field.
+offpiste uses a private CoreGraphics function and an undocumented event field.
 This command scrolls the front Safari window down and back and reports whether
 it moved:
 
 ```
-/Applications/farscroll.app/Contents/MacOS/farscroll check
+/Applications/offpiste.app/Contents/MacOS/offpiste check
 ```
