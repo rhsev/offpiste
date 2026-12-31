@@ -46,10 +46,10 @@ func axWindow(_ w: Window) -> AXUIElement? {
     }
 }
 
-/// In Single Page view, a PDF page that fits its window has nothing to scroll, and
-/// Preview turns a page for every single event. Such a pane has no scroll bar.
-func turnsPages(_ w: Window) -> Bool {
-    guard w.app?.bundleIdentifier == "com.apple.Preview", let window = axWindow(w) else { return false }
+/// The position of the chosen pane in Preview, 0 at the top and 1 at the bottom. A pane
+/// with nothing to scroll has no scroll bar. Nil for other apps.
+func previewPane(_ w: Window) -> (scrolls: Bool, position: Double)? {
+    guard w.app?.bundleIdentifier == "com.apple.Preview", let window = axWindow(w) else { return nil }
     let point = CGPoint(x: w.frame.minX + w.spot.x, y: w.frame.minY + w.spot.y)
     func pane(_ e: AXUIElement, _ depth: Int = 0) -> AXUIElement? {
         if attribute(e, "AXRole") as? String == "AXScrollArea" {
@@ -64,9 +64,13 @@ func turnsPages(_ w: Window) -> Bool {
         }
         return nil
     }
-    guard let pane = pane(window) else { return false }
-    return attribute(pane, "AXVerticalScrollBar") == nil
+    guard let pane = pane(window) else { return nil }
+    guard let bar = attribute(pane, "AXVerticalScrollBar") else { return (false, 0) }
+    return (true, attribute(bar as! AXUIElement, "AXValue") as? Double ?? 0.5)
 }
+
+/// In Single Page view, Preview turns a page for every single event when the page fits its window.
+func turnsPages(_ w: Window) -> Bool { previewPane(w)?.scrolls == false }
 
 // MARK: - Windows
 
@@ -194,6 +198,53 @@ final class KeyScroller {
     }
 }
 
+// MARK: - Page swipe
+
+/// In the background, Preview does not turn the page of a PDF at the end of a swipe. A
+/// swipe that starts at the edge of a page and leads beyond it is replaced by one event.
+final class PageSwipe {
+    private enum State { case waiting, passing, turning, done }
+    private let window: Window
+    private let atTop: Bool, atBottom: Bool
+    private var state = State.waiting
+    private var x = 0.0, y = 0.0
+
+    /// Nil if the swipe can scroll as usual in both directions.
+    init?(_ window: Window) {
+        guard let pane = previewPane(window) else { return nil }
+        atTop = !pane.scrolls || pane.position < 0.005
+        atBottom = !pane.scrolls || pane.position > 0.995
+        guard atTop || atBottom else { return nil }
+        self.window = window
+    }
+
+    /// Returns true if the event must not be delivered.
+    func takes(_ event: CGEvent) -> Bool {
+        if state == .passing { return false }
+        if state == .done { return true }
+        x += event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)
+        y += event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+        if state == .waiting {
+            // The first points show the direction.
+            guard abs(x) + abs(y) >= 4 else { return true }
+            guard abs(y) >= abs(x), y > 0 ? atTop : atBottom else {
+                state = .passing
+                // The beginning was held back, so this event becomes the beginning.
+                if event.getIntegerValueField(.scrollWheelEventScrollPhase) == 2 {
+                    event.setIntegerValueField(.scrollWheelEventScrollPhase, value: 1)
+                }
+                return false
+            }
+            state = .turning
+        }
+        if abs(y) >= 30 {
+            scroll(window, points: y > 0 ? 40 : -40)
+            state = .done
+        }
+        return true
+    }
+}
+
 // MARK: - Marker
 
 /// A ring that fades out where a hyper click landed, because the click itself has no visible effect.
@@ -247,6 +298,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var chosenSpot: CGPoint?
     /// Decided when the fingers touch down and kept until the next touch, so momentum follows.
     private var gestureTarget: Window?
+    private var pageSwipe: PageSwipe?
     /// A wheel has no gestures, so its target is looked up again after a short pause.
     private var wheelTarget: Window?
     private var lastWheel = Date.distantPast
@@ -403,8 +455,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard touch else { return handleWheel(event) }
         if phase == 1 || phase == 128 {  // fingers begin to move, or rest on the surface
             gestureTarget = target(from: event.location)
+            pageSwipe = gestureTarget.flatMap(PageSwipe.init)
         }
         guard let window = gestureTarget, let copy = event.copy() else { return false }
+        if let pageSwipe, pageSwipe.takes(copy) { return true }
         deliver(copy, to: window)
         return true
     }
