@@ -1,8 +1,9 @@
 # offpiste
 
 offpiste is a menu bar app for the Mac that scrolls one window while you work in
-another. You can read a long page in the browser and write in your editor without
-switching between them. The pointer and the keyboard stay where they are.
+another. It helps when you write about a web page or a PDF that is open next to your
+text, or when you look something up while working on a layout. You can scroll there and
+keep typing, without changing windows and finding your place again.
 
 The article [Work in one window, scroll another](https://rhsev.com/work-in-one-window-scroll-another/)
 shows it in a short video.
@@ -65,6 +66,8 @@ Page Down are `fn↑` and `fn↓` there.
 - While offpiste is off, the two scroll shortcuts scroll the window in front.
 - If the chosen window is closed or on a hidden space, everything scrolls normally
   and the icon shows an exclamation mark.
+- For a PDF in Preview, choose View > Continuous Scroll. In Single Page view the
+  shortcuts turn the pages, but the trackpad does not reach the next one.
 - After a click on a title bar or toolbar, offpiste scrolls the middle of the window.
 - Caps Lock can send `⌃⌥⇧⌘` with Karabiner-Elements or Hyperkey. Hyperkey has a
   separate option for mouse clicks, which has to be on.
@@ -72,8 +75,8 @@ Page Down are `fn↑` and `fn↓` there.
   and also after a quick click. offpiste drops one such key press in the 1.2 seconds
   after the click.
 - A keyboard knob can send the scroll shortcuts. [KNOB.md](KNOB.md) has an example.
-- Tested with Safari, Zen, Mail, Finder, Things, WezTerm, Strongbox and the Claude app.
-  A Magic Mouse has not been tested.
+- Tested with Safari, Zen, Mail, Preview, Finder, Things, WezTerm, Strongbox and the
+  Claude app. A Magic Mouse has not been tested.
 
 ## Build
 
