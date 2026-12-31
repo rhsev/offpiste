@@ -40,8 +40,8 @@ The redirect is off after every start.
 
 ## Apps
 
-Tested on macOS 27.3 with Safari, Zen, Mail, WezTerm, Strongbox and the Claude
-app.
+Tested on macOS 27.3 with Safari, Zen, Mail, Finder, Things, WezTerm, Strongbox
+and the Claude app.
 
 ## Hyper key
 
