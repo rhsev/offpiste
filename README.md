@@ -66,8 +66,8 @@ Page Down are `fn↑` and `fn↓` there.
 - While offpiste is off, the two scroll shortcuts scroll the window in front.
 - If the chosen window is closed or on a hidden space, everything scrolls normally
   and the icon shows an exclamation mark.
-- For a PDF in Preview, choose View > Continuous Scroll. In Single Page view the
-  shortcuts turn the pages, but the trackpad does not reach the next one.
+- In Preview's Single Page view, scroll to the end of a page and swipe once more to
+  turn it. If the page fits its window, each swipe or key press turns one page.
 - After a click on a title bar or toolbar, offpiste scrolls the middle of the window.
 - Caps Lock can send `⌃⌥⇧⌘` with Karabiner-Elements or Hyperkey. Hyperkey has a
   separate option for mouse clicks, which has to be on.
