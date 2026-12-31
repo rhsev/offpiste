@@ -1,8 +1,8 @@
 # offpiste
 
-Scrolls one chosen window with the trackpad while the mouse works in another
-app. The pointer and the keyboard focus stay where they are. The mouse wheel
-keeps scrolling the window under the pointer.
+Scrolls one chosen window while you work in another. The pointer and the
+keyboard focus stay where they are. The chosen window scrolls with the trackpad,
+the mouse wheel or two keys, depending on the settings.
 
 offpiste is a menu bar app for macOS 27.3 and later. It needs the Accessibility
 permission. Without it, a window opens at the start that leads to the right place in
@@ -29,7 +29,7 @@ shortcut or click turns the redirect off again.
 offpiste scrolls the pane that was clicked last in the chosen window, for
 example the message list in Mail. After a click on the title bar or toolbar it
 scrolls the middle of the window. With the pointer over the chosen window, the
-trackpad scrolls the spot under the pointer.
+trackpad and the wheel scroll the spot under the pointer.
 
 `⌃⌥Page Up` and `⌃⌥Page Down` scroll the chosen window, too. They work with the
 redirect off, and they scroll the front window if none has been chosen. Holding
@@ -38,10 +38,30 @@ a key keeps scrolling.
 A right click on the icon opens the menu, which shows the chosen window.
 
 The window has to be on a visible space. It may be covered by other windows. If
-it is closed or on a hidden space, the trackpad scrolls normally and the icon
+it is closed or on a hidden space, everything scrolls normally and the icon
 shows an exclamation mark.
 
 The redirect is off after every start.
+
+## What scrolls the chosen window
+
+Two checkboxes in the settings decide it. Whatever is not ticked scrolls the
+window under the pointer as usual.
+
+| Setup | Trackpad | Mouse wheel |
+|---|---|---|
+| The mouse works, the trackpad scrolls (default) | on | off |
+| The trackpad works, the mouse wheel scrolls | off | on |
+| The trackpad works, the keys scroll | off | off |
+
+The keys scroll the chosen window in every setup. With both boxes off, a hyper
+click chooses the window for the keys only. A second one on the same spot
+releases it, and the keys scroll the front window again. On a MacBook keyboard
+Page Up and Page Down are `fn↑` and `fn↓`.
+
+offpiste recognizes a trackpad by the beginning and end of its gestures. A Magic
+Mouse probably counts as a trackpad for that reason, which has not been tested.
+Programs that smooth the mouse wheel can blur the difference.
 
 ## Settings
 
@@ -49,8 +69,9 @@ A right click on the menu bar icon leads to the settings. Changes take effect at
 once.
 
 - Open at login, off by default.
+- What scrolls the chosen window, the trackpad by default.
 - The modifiers for choosing a window with a click. At least two are needed.
-- The shortcuts for the trackpad redirect and for scrolling up and down.
+- The shortcuts for turning the redirect on or off and for scrolling up and down.
 - The distance per key press or knob step, 180 points by default.
 
 The shortcuts in this text are the defaults.

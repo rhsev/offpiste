@@ -1,4 +1,4 @@
-// Settings: shortcuts, the modifiers for choosing a window, and the speed.
+// Settings: what scrolls the chosen window, shortcuts, the modifiers for choosing it, and the speed.
 // Everything is stored in the app's defaults and takes effect at once.
 import AppKit
 import Carbon.HIToolbox
@@ -101,7 +101,7 @@ final class Settings: ObservableObject {
         var number: UInt32 { UInt32(Self.allCases.firstIndex(of: self)!) + 1 }
         var title: String {
             switch self {
-            case .toggle: "Trackpad on or off"
+            case .toggle: "On or off"
             case .up: "Scroll up"
             case .down: "Scroll down"
             }
@@ -115,6 +115,15 @@ final class Settings: ObservableObject {
         }
     }
 
+    /// What scrolls the chosen window. The shortcuts always do.
+    enum Source: String, CaseIterable, Identifiable {
+        case trackpad, wheel
+        var id: String { rawValue }
+        var title: String { self == .trackpad ? "Trackpad" : "Mouse wheel" }
+        var key: String { "source.\(rawValue)" }
+    }
+
+    static let standardSources: Set<Source> = [.trackpad]
     static let standardClick: NSEvent.ModifierFlags = Shortcut.usable
     static let standardStep = 180.0
     static let stepRange = 40.0...600.0
@@ -124,6 +133,7 @@ final class Settings: ObservableObject {
     var changed: () -> Void = {}
 
     @Published private(set) var shortcuts: [Action: Shortcut] = [:]
+    @Published private(set) var sources = standardSources
     /// Modifiers that turn a click into choosing a window.
     @Published private(set) var click = standardClick
     /// Points scrolled per key press or knob step.
@@ -141,12 +151,30 @@ final class Settings: ObservableObject {
             case let stored?: shortcuts[action] = Shortcut(stored: stored) ?? action.standard
             }
         }
+        for source in Source.allCases where defaults.object(forKey: source.key) != nil {
+            if defaults.bool(forKey: source.key) { sources.insert(source) } else { sources.remove(source) }
+        }
         if let raw = defaults.object(forKey: "clickModifiers") as? Int {
             let flags = NSEvent.ModifierFlags(rawValue: UInt(bitPattern: raw)).intersection(Shortcut.usable)
             if Self.isAllowed(click: flags) { click = flags }
         }
         let stored = defaults.double(forKey: "step")
         if stored > 0 { step = min(max(stored, Self.stepRange.lowerBound), Self.stepRange.upperBound) }
+    }
+
+    var keysOnly: Bool { sources.isEmpty }
+
+    /// For the menu, in title case.
+    var sourceTitle: String {
+        if keysOnly { return "Keys" }
+        return Source.allCases.filter(sources.contains).map { $0.title.capitalized }.joined(separator: " and ")
+    }
+
+    /// Starts a sentence, for example "Trackpad scrolls".
+    var sourceScrolls: String {
+        if keysOnly { return "Keys scroll" }
+        if sources.count > 1 { return "Trackpad and mouse wheel scroll" }
+        return sources.first!.title + " scrolls"
     }
 
     /// One modifier alone already has a meaning in most apps, ⌘-click for example.
@@ -166,6 +194,12 @@ final class Settings: ObservableObject {
         return nil
     }
 
+    func set(_ source: Source, _ used: Bool) {
+        if used { sources.insert(source) } else { sources.remove(source) }
+        defaults.set(used, forKey: source.key)
+        changed()
+    }
+
     func set(click flags: NSEvent.ModifierFlags) {
         guard Self.isAllowed(click: flags) else { return }
         click = flags
@@ -179,10 +213,12 @@ final class Settings: ObservableObject {
     }
 
     func restoreDefaults() {
-        for key in Action.allCases.map({ "shortcut.\($0.rawValue)" }) + ["clickModifiers", "step"] {
+        let keys = Action.allCases.map { "shortcut.\($0.rawValue)" } + Source.allCases.map(\.key)
+        for key in keys + ["clickModifiers", "step"] {
             defaults.removeObject(forKey: key)
         }
         for action in Action.allCases { shortcuts[action] = action.standard }
+        sources = Self.standardSources
         click = Self.standardClick
         step = Self.standardStep
         changed()
@@ -273,6 +309,22 @@ struct Recorder: NSViewRepresentable {
 
 // MARK: - Window
 
+struct SourceToggles: View {
+    @ObservedObject var settings: Settings
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(Settings.Source.allCases) { source in
+                Toggle(source.title, isOn: Binding(
+                    get: { settings.sources.contains(source) },
+                    set: { settings.set(source, $0) }
+                ))
+                .toggleStyle(.checkbox)
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var settings: Settings
     let login: LoginItem
@@ -285,6 +337,15 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section { LoginToggle(login: login) }
+
+            Section {
+                LabeledContent("Scroll it with") { SourceToggles(settings: settings) }
+            } header: {
+                Text("Chosen Window")
+            } footer: {
+                note("What is not ticked scrolls the window under the pointer as usual. The shortcuts always "
+                    + "scroll the chosen window.")
+            }
 
             Section {
                 LabeledContent("Click with") {
@@ -332,7 +393,7 @@ struct SettingsView: View {
             } header: {
                 Text("Speed")
             } footer: {
-                note("For the shortcuts and a keyboard knob. The trackpad keeps its own speed.")
+                note("For the shortcuts and a keyboard knob. The trackpad and the mouse wheel keep their own.")
             }
 
             HStack {

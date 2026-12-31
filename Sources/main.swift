@@ -1,5 +1,5 @@
-// offpiste: scroll one chosen window with the trackpad or two keys while the
-// mouse works somewhere else. Menu bar app; `offpiste check` tests delivery.
+// offpiste: scroll one chosen window with the trackpad, the mouse wheel or two
+// keys while the pointer works somewhere else. Menu bar app; `offpiste check` tests delivery.
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
@@ -208,6 +208,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var chosenSpot: CGPoint?
     /// Decided when the fingers touch down and kept until the next touch, so momentum follows.
     private var gestureTarget: Window?
+    /// A wheel has no gestures, so its target is looked up again after a short pause.
+    private var wheelTarget: Window?
+    private var lastWheel = Date.distantPast
     private var tap: CFMachPort?
     private let marker = Marker()
     private let login = LoginItem()
@@ -229,10 +232,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = mainMenu()
         installHotKeyHandler()
         registerHotKeys()
-        settings.changed = { [weak self] in self?.registerHotKeys() }
+        settings.changed = { [weak self] in self?.applySettings() }
         updateIcon()
         watchClicks()
         if !AXIsProcessTrusted() { welcomeWindow.show() }
+    }
+
+    private func applySettings() {
+        registerHotKeys()
+        if on { turn(on: true) } else if settings.keysOnly { chosen = nil }
     }
 
     /// The chosen window if it is visible.
@@ -302,10 +310,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func turn(on wanted: Bool) {
-        on = wanted && startTap()
+        on = wanted && (settings.keysOnly ? AXIsProcessTrusted() : startTap())
         if wanted && !on { NSSound.beep() }
+        // With nothing else to turn off, the keys go back to the front window.
+        if !on && settings.keysOnly { chosen = nil }
         gestureTarget = nil
-        if let tap { CGEvent.tapEnable(tap: tap, enable: on) }
+        lastWheel = .distantPast
+        if let tap { CGEvent.tapEnable(tap: tap, enable: on && !settings.keysOnly) }
         watch?.invalidate()
         watch = nil
         if on {
@@ -320,11 +331,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateIcon() {
         let (image, text): (NSImage?, String)
         if !on {
-            (image, text) = (Icon.off, "Trackpad scrolls normally")
+            (image, text) = (Icon.off, "Off, scrolling is normal")
         } else if let window = target() {
-            (image, text) = (Icon.on, "Trackpad scrolls \(window.appName)")
+            (image, text) = (Icon.on, "\(settings.sourceScrolls) \(window.appName)")
         } else {
-            (image, text) = (Icon.missing, "Chosen window not visible, trackpad scrolls normally")
+            (image, text) = (Icon.missing, "Chosen window not visible, scrolling is normal")
         }
         guard item.button?.toolTip != text else { return }
         item.button?.image = image
@@ -332,7 +343,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.toolTip = text
     }
 
-    // MARK: Trackpad
+    // MARK: Trackpad and wheel
 
     private func startTap() -> Bool {
         if tap == nil {
@@ -356,25 +367,38 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Returns true if the event was sent to the chosen window and must not go further.
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if on, let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            if on, !settings.keysOnly, let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return false
         }
         // Only touch surfaces report phases. Wheels and simulated wheel events have none.
         let phase = event.getIntegerValueField(.scrollWheelEventScrollPhase)
         let momentum = event.getIntegerValueField(.scrollWheelEventMomentumPhase)
-        guard on, phase != 0 || momentum != 0 else { return false }
+        let touch = phase != 0 || momentum != 0
+        guard on, settings.sources.contains(touch ? .trackpad : .wheel) else { return false }
+        guard touch else { return handleWheel(event) }
         if phase == 1 || phase == 128 {  // fingers begin to move, or rest on the surface
-            let windows = visibleWindows()
-            let pointer = event.location
-            gestureTarget = target(in: windows)
-            // Over the chosen window itself the normal route reaches the exact spot.
-            if windows.first(where: { $0.frame.contains(pointer) })?.id == gestureTarget?.id {
-                gestureTarget = nil
-            }
+            gestureTarget = target(from: event.location)
         }
         guard let window = gestureTarget, let copy = event.copy() else { return false }
         deliver(copy, to: window)
         return true
+    }
+
+    private func handleWheel(_ event: CGEvent) -> Bool {
+        let now = Date()
+        if now.timeIntervalSince(lastWheel) > 0.2 { wheelTarget = target(from: event.location) }
+        lastWheel = now
+        guard let wheelTarget, let copy = event.copy() else { return false }
+        deliver(copy, to: wheelTarget)
+        return true
+    }
+
+    /// The chosen window, unless the pointer is over it. There the normal route reaches the exact spot.
+    private func target(from pointer: CGPoint) -> Window? {
+        let windows = visibleWindows()
+        guard let window = target(in: windows),
+              windows.first(where: { $0.frame.contains(pointer) })?.id != window.id else { return nil }
+        return window
     }
 
     // MARK: Hyper click
@@ -471,7 +495,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let direction = id == Settings.Action.up.number ? 1.0 : -1.0
         guard pressed else { return keys.release(direction) }
-        // The keys work whether or not the trackpad is redirected.
+        // The keys work whether or not the redirect is on.
         let windows = visibleWindows()
         guard let window = target(in: windows) ?? frontWindow(in: windows) else { return }
         keys.press(direction, window: window)
@@ -488,10 +512,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let window = target()
         if on, window != nil {
-            add(menu, "Stop Scrolling with Trackpad", #selector(toggle), shortcut: settings.shortcuts[.toggle])
+            add(menu, "Stop Scrolling with \(settings.sourceTitle)", #selector(toggle), shortcut: settings.shortcuts[.toggle])
         } else {
             let front = frontWindow()
-            add(menu, "Scroll \(front?.appName ?? "Front Window") with Trackpad",
+            add(menu, "Scroll \(front?.appName ?? "Front Window") with \(settings.sourceTitle)",
                 front == nil ? nil : #selector(toggle), shortcut: settings.shortcuts[.toggle])
         }
         if let window {

@@ -107,7 +107,7 @@ struct WelcomeView: View {
                     .resizable()
                     .frame(width: 64, height: 64)
                     .accessibilityHidden(true)
-                Text("offpiste scrolls one window with the trackpad while the mouse works in another.")
+                Text("offpiste scrolls one window while you work in another.")
                     .font(.title3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -138,7 +138,7 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("How to use it").font(.headline)
             step(1, "Hold \(settings.click.symbols) and click the window that should scroll. A ring marks the spot.")
-            step(2, "Work anywhere else with the mouse. The trackpad scrolls the chosen window.")
+            step(2, "Work in another window. \(scrolling)")
             step(3, "Hold \(settings.click.symbols) and click the same spot again to stop.")
             if let toggle = settings.shortcuts[.toggle] {
                 paragraph("\(toggle.text) or a click on the menu bar icon chooses the window in front. "
@@ -149,6 +149,12 @@ struct WelcomeView: View {
                     + "A right click on it leads to the settings.")
                     .foregroundStyle(.secondary)
             }
+            VStack(alignment: .leading, spacing: 6) {
+                LabeledContent("Scroll the chosen window with") { SourceToggles(settings: settings) }
+                paragraph("Without a mouse, turn both off. The trackpad then works as usual and the keys "
+                    + "scroll the chosen window.")
+                    .foregroundStyle(.secondary)
+            }
             Divider()
             HStack(alignment: .top) {
                 LoginToggle(login: login)
@@ -156,6 +162,12 @@ struct WelcomeView: View {
                 Button("Done", action: close).keyboardShortcut(.defaultAction)
             }
         }
+    }
+
+    private var scrolling: String {
+        let keys = [Settings.Action.up, .down].compactMap { settings.shortcuts[$0]?.text }.joined(separator: " and ")
+        if !settings.keysOnly { return "\(settings.sourceScrolls) the chosen one." }
+        return keys.isEmpty ? "Set shortcuts for scrolling in the settings." : "\(keys) scroll the chosen one."
     }
 
     private func step(_ number: Int, _ text: String) -> some View {
