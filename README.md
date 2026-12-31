@@ -87,10 +87,10 @@ and the Claude app.
 ## Hyper key
 
 offpiste reacts to the modifiers, whichever program sends them. A
-Karabiner-Elements rule can put them on Caps Lock and send F19 when Caps Lock is
-tapped alone. Karabiner does not see the clicks of a mouse it leaves alone and
-would send F19 after a quick hyper click. offpiste drops F19 for 1.2 seconds
-after such a click.
+Karabiner-Elements rule can put them on Caps Lock and send another key when Caps
+Lock is tapped alone, often Escape or F19. Karabiner does not see the clicks of a
+mouse it leaves alone and would send that key after a quick hyper click. offpiste
+drops one Escape or F19 in the 1.2 seconds after such a click.
 
 Hyperkey has a separate option for mouse clicks. While it is off, Caps Lock
 works as hyper for keys only, and offpiste does not react to a click with Caps

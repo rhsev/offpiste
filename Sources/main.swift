@@ -11,9 +11,9 @@ let holdSteps = 11.0
 let holdDelay = 0.35
 let settings = Settings()
 
-/// Karabiner sends this key when the hyper key was tapped alone. It does not see
-/// clicks of mice it leaves alone, so a quick hyper click counts as a tap for it.
-let hyperTapKey = Int64(kVK_F19)
+/// Karabiner rules commonly send one of these keys when the hyper key was tapped alone.
+/// Karabiner does not see clicks of mice it leaves alone, so a quick hyper click counts as a tap for it.
+let hyperTapKeys = [Int64(kVK_F19), Int64(kVK_Escape)]
 /// Karabiner's default time limit for a tap, plus some slack.
 let hyperTapWindow = 1.2
 
@@ -436,10 +436,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Swallows the key Karabiner sends if the hyper key is released soon after the click.
     private func catchHyperTap() {
         if hyperTap == nil {
-            hyperTap = makeTap([.keyDown, .keyUp]) { _, type, event, _ in
-                let isTap = (type == .keyDown || type == .keyUp)
-                    && event.getIntegerValueField(.keyboardEventKeycode) == hyperTapKey
-                return isTap ? nil : Unmanaged.passUnretained(event)
+            hyperTap = makeTap([.keyDown, .keyUp]) { _, type, event, info in
+                guard type == .keyDown || type == .keyUp,
+                      hyperTapKeys.contains(event.getIntegerValueField(.keyboardEventKeycode)) else {
+                    return Unmanaged.passUnretained(event)
+                }
+                // One press is enough, the next one was typed.
+                if type == .keyUp {
+                    let me = Unmanaged<Controller>.fromOpaque(info!).takeUnretainedValue()
+                    DispatchQueue.main.async { me.hyperTapEnd?.perform() }
+                }
+                return nil
             }
         }
         guard let hyperTap else { return }
