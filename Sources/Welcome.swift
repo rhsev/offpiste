@@ -84,9 +84,11 @@ final class Permission: ObservableObject {
         timer = nil
     }
 
-    /// Shows the system dialog, which also adds the app to the list in System Settings.
+    /// Asks macOS, which adds the app to the list, and opens the list. macOS does not
+    /// always show its own dialog, so the button must not depend on it.
     func request() {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        openAccessibilitySettings()
     }
 }
 
@@ -120,14 +122,14 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Allow Accessibility").font(.headline)
             paragraph("macOS asks for this permission before an app may pass scrolling on to other windows. "
-                + "Click Allow, then turn on offpiste in System Settings. This window continues by itself.")
+                + "Open System Settings and turn on offpiste in the list. If it is missing there, add it "
+                + "with the plus button. This window continues by itself.")
             paragraph("With it, offpiste sees mouse clicks and scrolling, and key presses for about a second "
                 + "after you choose a window. It saves none of this and sends nothing over the network.")
                 .foregroundStyle(.secondary)
             HStack {
-                Button("Open System Settings", action: openAccessibilitySettings)
                 Spacer()
-                Button("Allow…") { permission.request() }.keyboardShortcut(.defaultAction)
+                Button("Open System Settings") { permission.request() }.keyboardShortcut(.defaultAction)
             }
         }
     }
