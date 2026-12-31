@@ -25,7 +25,7 @@ knob sends the volume keys. The volume keys on the same keyboard scroll as well.
 ```
 
 The volume keys sit on an interface of the K11 Pro that also reports as a mouse.
-Karabiner-Elements leaves such devices alone by default. Turn on "Modify events"
+Karabiner-Elements ignores such devices by default. Turn on "Modify events"
 for it in the Devices settings, or add this to the profile:
 
 ```json
